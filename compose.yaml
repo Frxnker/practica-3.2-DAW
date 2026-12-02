@@ -3,9 +3,6 @@ services:
     image: dhi.io/mariadb:11.8
     environment:
       - MARIADB_ROOT_PASSWORD=${MARIADB_ROOT_PASSWORD}
-      - MARIADB_DATABASE=${MARIADB_DATABASE}
-      - MARIADB_USER=${MARIADB_USER}
-      - MARIADB_PASSWORD=${MARIADB_PASSWORD}
     volumes:
       - mariadb_data:/var/lib/mysql
     networks:
@@ -17,6 +14,26 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  db-init:
+    image: dhi.io/mariadb:11.8
+    entrypoint:
+      - mariadb
+      - --host=mariadb
+      - --user=root
+      - --password=${MARIADB_ROOT_PASSWORD}
+      - --execute
+      - >-
+        CREATE DATABASE IF NOT EXISTS ${MARIADB_DATABASE};
+        CREATE USER IF NOT EXISTS '${MARIADB_USER}'@'%' IDENTIFIED BY '${MARIADB_PASSWORD}';
+        GRANT ALL PRIVILEGES ON ${MARIADB_DATABASE}.* TO '${MARIADB_USER}'@'%';
+        FLUSH PRIVILEGES;
+    networks:
+      - backend-network
+    restart: "no"
+    depends_on:
+      mariadb:
+        condition: service_healthy
 
   wordpress:
     image: dhi.io/wordpress:7.0.9-alpine3.23-php8.4-fpm
@@ -34,6 +51,8 @@ services:
     depends_on:
       mariadb:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
 
   phpmyadmin:
     image: dhi.io/phpmyadmin:5.2.3-debian13-php-fpm
